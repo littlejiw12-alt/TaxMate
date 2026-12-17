@@ -1,0 +1,2268 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>연말정산 세금 환급 계산기 (1차~4차 분할 환급 배분 및 비교)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (XLSX) for Excel Import/Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom scrollbar for wide table */
+    .table-container::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-container::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .table-container::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .table-container::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast / Message Box (Replaces alert) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-indigo-600 p-2 rounded-lg shadow-inner">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2">
+            연말정산 세금 환급 계산기
+            <span class="text-xs font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full">1차(2월)~4차(5월) 분할배분</span>
+          </h1>
+          <p class="text-xs text-slate-400">우선순위 · 소액우선 vs 균등배분 비교 분석 · 차수별 수동 조정 및 자동 이월</p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="downloadSampleExcel()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          샘플 양식 다운로드
+        </button>
+
+        <label class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          엑셀 파일 업로드 (.xlsx)
+          <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)" />
+        </label>
+
+        <button onclick="exportResultsExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          현재 결과 엑셀 저장
+        </button>
+
+        <button onclick="exportComparisonExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          소액 vs 균등 비교 엑셀 저장
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Top Info / File Status Banner -->
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex items-start sm:items-center gap-3">
+        <div class="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-slate-800" id="loadedFileName">기본 샘플 데이터 (15명) 로드됨</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium" id="employeeCountBadge">총 15명 (환급 11명 / 징수 4명)</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">
+            엑셀 구성: <strong class="text-slate-700">A열</strong> 지정번호 · <strong class="text-slate-700">B열</strong> 개인별 소득세(-환급/+징수) · <strong class="text-slate-700">C열</strong> 개인별 지방세(-환급/+징수) · <strong class="text-slate-700">D열</strong> 일부 환급 우선순위
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="loadSampleData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer">
+          샘플 데이터 다시 불러오기
+        </button>
+        <button onclick="resetAllManualEdits()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 transition cursor-pointer flex items-center gap-1">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          수동 수정 초기화 (전체 자동 재계산)
+        </button>
+      </div>
+    </div>
+
+    <!-- Allocation Strategy Selector Bar + Explicit Recalculate & Compare Action -->
+    <section class="bg-white rounded-xl border-2 border-indigo-200 p-4 shadow-sm">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="p-2 rounded-lg bg-indigo-600 text-white shrink-0 mt-0.5">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-bold text-slate-900">환급 배분 방식 설정 및 재계산</h2>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">1순위: D열 우선순위 지정자</span>
+              <span id="pendingStrategyNotice" class="hidden text-[11px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300 animate-pulse">
+                방식 변경됨 · [선택 방식으로 재계산 실행]을 눌러 반영하세요
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1" id="strategyDescriptionText">
+              1순위(D열 우선순위) 배분 후 남은 재원을 <strong class="text-indigo-700">미환급액이 작은 사람부터 순서대로</strong> 전액 환급합니다.
+            </p>
+          </div>
+        </div>
+
+        <!-- Radio Controls + Explicit Recalculate Button -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          <label id="labelModeSmallest" onclick="selectPendingDistributionMode('SMALLEST_FIRST')" class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 cursor-pointer transition select-none">
+            <input type="radio" name="distMode" value="SMALLEST_FIRST" checked class="w-4 h-4 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            <div>
+              <div class="text-xs font-bold text-indigo-950">옵션 A. 소액 환급자 우선</div>
+              <div class="text-[11px] text-indigo-700">잔여 환급액이 작은 순 지급</div>
+            </div>
+          </label>
+
+          <label id="labelModeEqual" onclick="selectPendingDistributionMode('EQUAL_SPLIT')" class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition select-none">
+            <input type="radio" name="distMode" value="EQUAL_SPLIT" class="w-4 h-4 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            <div>
+              <div class="text-xs font-bold text-slate-800">옵션 B. 균등 배분 (10원 단위)</div>
+              <div class="text-[11px] text-slate-500">10원 단위 1/N 배분 · 잔액 보정</div>
+            </div>
+          </label>
+
+          <button type="button" onclick="executeRecalculation()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs shadow-sm transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            선택 방식으로 재계산 실행
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overall Summary KPI Cards -->
+    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- Income Tax Summary -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">소득세 총괄</span>
+          <span class="text-xs text-slate-400" id="incRefundCountText">환급대상 0명</span>
+        </div>
+        <div class="space-y-1.5 mt-3">
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-500">총 환급해야 할 세액 (-)</span>
+            <span class="font-bold text-slate-900 tabular-nums" id="kpiTotalIncRefundNeeded">0원</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-500">연말정산 징수세액 (+) <span class="text-[11px] text-indigo-600">(1차 가산)</span></span>
+            <span class="font-semibold text-indigo-600 tabular-nums" id="kpiTotalIncCollected">+0원</span>
+          </div>
+          <div class="border-t border-slate-100 pt-1.5 flex justify-between text-xs">
+            <span class="text-slate-500">1~4차 배분 완료 / 미환급 잔액</span>
+            <span class="font-bold tabular-nums">
+              <span class="text-emerald-600" id="kpiTotalIncAllocated">0원</span>
+              <span class="text-slate-400 mx-1">/</span>
+              <span class="text-rose-600" id="kpiTotalIncRemaining">0원</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Local Tax Summary -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-teal-600 bg-teal-50 px-2 py-0.5 rounded">지방세 총괄</span>
+          <span class="text-xs text-slate-400" id="locRefundCountText">환급대상 0명</span>
+        </div>
+        <div class="space-y-1.5 mt-3">
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-500">총 환급해야 할 세액 (-)</span>
+            <span class="font-bold text-slate-900 tabular-nums" id="kpiTotalLocRefundNeeded">0원</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-500">연말정산 징수세액 (+) <span class="text-[11px] text-teal-600">(1차 가산)</span></span>
+            <span class="font-semibold text-teal-600 tabular-nums" id="kpiTotalLocCollected">+0원</span>
+          </div>
+          <div class="border-t border-slate-100 pt-1.5 flex justify-between text-xs">
+            <span class="text-slate-500">1~4차 배분 완료 / 미환급 잔액</span>
+            <span class="font-bold tabular-nums">
+              <span class="text-emerald-600" id="kpiTotalLocAllocated">0원</span>
+              <span class="text-slate-400 mx-1">/</span>
+              <span class="text-rose-600" id="kpiTotalLocRemaining">0원</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Allocation Rule Guide -->
+      <div class="bg-slate-800 text-white rounded-xl p-4 shadow-sm xl:col-span-2 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold flex items-center gap-1.5 text-indigo-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            환급 배분 및 수동 조정 원칙 안내
+          </h2>
+          <span class="text-[11px] bg-slate-700 text-slate-300 px-2 py-0.5 rounded" id="activeStrategyBadge">현재: 우선순위 → 소액순</span>
+        </div>
+        <ul class="text-xs text-slate-300 space-y-1.5 mt-2.5 leading-relaxed">
+          <li>• <strong class="text-white">1차(2월) 환급 재원:</strong> <span class="text-indigo-300 font-semibold">[1차 입력 세액 + 연말정산 결과 징수세액(+)]</span> 합산액으로 환급을 진행합니다. (2~4차는 각 차수 입력 세액만 사용)</li>
+          <li>• <strong class="text-white">10원 단위 배분 원칙:</strong> 모든 환급 배분 및 수동 입력은 <span class="text-sky-300 font-semibold">10원 단위</span>까지만 지급되며(1원 단위 절사), ① <span class="text-amber-300">D열 우선순위 기재자</span> 선배분 후 ② <span class="text-emerald-300">[소액순 우선] 또는 [균등 배분]</span> 방식으로 배분되고 미환급 잔액은 다음 차수로 이월됩니다.</li>
+          <li>• <strong class="text-white">수동 조절 및 검증:</strong> 표에서 차수별 환급액을 직접 수정하면 <span class="text-rose-300">해당 차수 입력 세액과 배분 합계의 일치 여부</span>를 즉시 검증하며, 잔여 부족액은 이후 차수에 자동 반영됩니다.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Round 1 ~ Round 4 Tax Input & Pool Validation Cards -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <span class="w-2 h-5 bg-indigo-600 rounded-full inline-block"></span>
+          차수별 납부(환급재원) 세액 입력 및 배분 합계 검증
+        </h2>
+        <span class="text-xs text-slate-500">각 차수의 소득세·지방세를 입력하면 즉시 자동 배분됩니다.</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="roundCardsContainer">
+        <!-- Rendered dynamically by JS for Rounds 1, 2, 3, 4 -->
+      </div>
+    </section>
+
+    <!-- Main Workspace View Switcher Tabs (Individual Edit View vs Side-by-Side Comparison View) -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-2">
+      <div class="inline-flex rounded-xl bg-slate-200/80 p-1 gap-1 self-start">
+        <button type="button" id="tabBtnMain" onclick="switchWorkspaceTab('MAIN')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          개인별 환급 명세서 (수동 조절 및 편집)
+        </button>
+        <button type="button" id="tabBtnCompare" onclick="switchWorkspaceTab('COMPARE')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+          <svg class="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          소액 우선 vs 균등 배분 나란히 비교 분석
+          <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-violet-100 text-violet-700">동시비교</span>
+        </button>
+      </div>
+
+      <div class="text-xs text-slate-500">
+        두 방식을 동시에 시뮬레이션하여 차수별 완납 인원수와 개인별 수령액 차이를 바로 비교할 수 있습니다.
+      </div>
+    </div>
+
+    <!-- VIEW 1: Detailed Individual Allocation Table -->
+    <section id="mainAllocationView" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <!-- Table Header & Controls -->
+      <div class="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">개인별 차수별 환급 배분 명세서</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            금액 칸을 클릭하여 수동으로 환급액을 조절할 수 있습니다. 수동 수정된 셀은 <span class="inline-block px-1.5 py-0.2 bg-amber-100 text-amber-800 border border-amber-300 rounded text-[11px] font-medium">노란색 테두리</span>로 표시됩니다.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Search Input -->
+          <div class="relative">
+            <input
+              type="text"
+              id="searchInput"
+              oninput="renderTable()"
+              placeholder="지정번호 또는 우선순위 검색..."
+              class="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-48 sm:w-56"
+            />
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+
+          <!-- Filter Select -->
+          <select id="statusFilter" onchange="renderTable()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="ALL">전체 인원 보기</option>
+            <option value="REFUND_ONLY">환급 대상자만 (-)</option>
+            <option value="PRIORITY_ONLY">우선순위 지정자만 (D열)</option>
+            <option value="UNPAID_REMAINING">4차 후 미환급 잔액 보유자</option>
+            <option value="COLLECT_ONLY">징수 대상자만 (+)</option>
+          </select>
+
+          <!-- Sort Select -->
+          <select id="sortOrderSelect" onchange="renderTable()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="PRIORITY_INC">정렬: 소득세 배분 순번순</option>
+            <option value="PRIORITY_LOC">정렬: 지방세 배분 순번순</option>
+            <option value="EXCEL_ORDER">정렬: 엑셀 원본 순서</option>
+            <option value="ID_ASC">정렬: 지정번호 오름차순</option>
+          </select>
+
+          <!-- Tax View Mode Toggle -->
+          <div class="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs">
+            <button type="button" onclick="setTaxView('BOTH')" id="btnViewBoth" class="px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm transition cursor-pointer">전체(소득+지방)</button>
+            <button type="button" onclick="setTaxView('INC')" id="btnViewInc" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition cursor-pointer">소득세만</button>
+            <button type="button" onclick="setTaxView('LOC')" id="btnViewLoc" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition cursor-pointer">지방세만</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Responsive Table Wrapper -->
+      <div class="table-container overflow-x-auto max-h-[680px]">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead class="bg-slate-100 text-slate-700 sticky top-0 z-20 border-b border-slate-300 shadow-xs">
+            <tr id="tableHeaderRowTop">
+              <!-- Populated dynamically based on view mode -->
+            </tr>
+            <tr id="tableHeaderRowSub" class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <!-- Populated dynamically based on view mode -->
+            </tr>
+          </thead>
+          <tbody id="allocationTableBody" class="divide-y divide-slate-200 bg-white">
+            <!-- Rows populated dynamically -->
+          </tbody>
+          <tfoot id="allocationTableFoot" class="bg-slate-100 font-bold text-slate-800 sticky bottom-0 z-20 border-t-2 border-slate-300">
+            <!-- Summary totals row -->
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Side-by-Side Comparison View (Smallest-First vs Equal-Split) -->
+    <section id="comparisonWorkspaceView" class="hidden space-y-5">
+      <!-- Comparison Summary Cards & Quick Apply Actions -->
+      <div class="bg-white rounded-xl border border-violet-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 text-xs font-bold rounded bg-violet-100 text-violet-800">시뮬레이션 비교</span>
+              <h2 class="text-base font-bold text-slate-900">소액 환급자 우선 vs 균등 배분 결과 비교</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              동일한 엑셀 데이터 및 1~4차 입력 세액 재원을 기준으로 두 방식의 차수별 완납 인원수, 소진율, 개인별 수령액 차이를 비교합니다. (수동 수정값 제외 순수 알고리즘 기준)
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="applyStrategyFromComparison('SMALLEST_FIRST')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition cursor-pointer">
+              <span>✓ 소액 우선 결과로 메인 테이블 적용</span>
+            </button>
+            <button type="button" onclick="applyStrategyFromComparison('EQUAL_SPLIT')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition cursor-pointer">
+              <span>✓ 균등 배분 결과로 메인 테이블 적용</span>
+            </button>
+            <button type="button" onclick="exportComparisonExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-300 transition cursor-pointer">
+              <span>비교 결과 통합 엑셀 저장</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Round-by-Round Summary Comparison Grid -->
+        <div id="comparisonSummaryCards" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Populated dynamically by renderComparisonView() -->
+        </div>
+      </div>
+
+      <!-- Individual Side-by-Side Comparison Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">개인별 방식 비교 상세표 (소액 우선 vs 균등 배분)</h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              각 개인별로 두 방식의 차수별 환급액과 완납 시점(1차~4차 완납 배지), 그리고 1차·누적 수령액 차이(균등 - 소액)를 한눈에 비교합니다.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              id="compareSearchInput"
+              oninput="renderComparisonView()"
+              placeholder="지정번호 또는 우선순위 검색..."
+              class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-violet-500 w-48"
+            />
+            <div class="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs">
+              <button type="button" onclick="setCompareTaxType('inc')" id="btnCompareInc" class="px-3 py-1 rounded-md font-bold bg-white text-indigo-700 shadow-sm transition cursor-pointer">소득세 비교</button>
+              <button type="button" onclick="setCompareTaxType('loc')" id="btnCompareLoc" class="px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition cursor-pointer">지방세 비교</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-container overflow-x-auto max-h-[650px]">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0 z-20 border-b border-slate-300">
+              <tr>
+                <th rowspan="2" class="px-3 py-2.5 border-r border-slate-300 bg-slate-100 font-bold sticky left-0 z-30 whitespace-nowrap">지정번호</th>
+                <th rowspan="2" class="px-2.5 py-2.5 border-r border-slate-300 text-center whitespace-nowrap">우선순위<br/>(D열)</th>
+                <th rowspan="2" class="px-3 py-2.5 border-r border-slate-300 text-right whitespace-nowrap">총 환급대상액<br/><span id="compareHeaderTaxLabel" class="text-[10px] font-normal text-indigo-600">(소득세)</span></th>
+                <th colspan="5" class="px-3 py-2 text-center font-bold bg-indigo-50 text-indigo-900 border-r border-slate-300">
+                  옵션 A. 소액 환급자 우선 배분
+                </th>
+                <th colspan="5" class="px-3 py-2 text-center font-bold bg-teal-50 text-teal-900 border-r border-slate-300">
+                  옵션 B. 균등 배분 (10원 단위·한도 캡)
+                </th>
+                <th colspan="2" class="px-3 py-2 text-center font-bold bg-violet-50 text-violet-900">
+                  차이 (균등 - 소액)
+                </th>
+              </tr>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="px-2.5 py-2 text-right bg-indigo-50/60 whitespace-nowrap">1차(2월)</th>
+                <th class="px-2.5 py-2 text-right bg-indigo-50/60 whitespace-nowrap">2차(3월)</th>
+                <th class="px-2.5 py-2 text-right bg-indigo-50/60 whitespace-nowrap">3차(4월)</th>
+                <th class="px-2.5 py-2 text-right bg-indigo-50/60 whitespace-nowrap">4차(5월)</th>
+                <th class="px-2.5 py-2 text-center bg-indigo-50/60 border-r border-slate-300 whitespace-nowrap">상태/잔액</th>
+
+                <th class="px-2.5 py-2 text-right bg-teal-50/60 whitespace-nowrap">1차(2월)</th>
+                <th class="px-2.5 py-2 text-right bg-teal-50/60 whitespace-nowrap">2차(3월)</th>
+                <th class="px-2.5 py-2 text-right bg-teal-50/60 whitespace-nowrap">3차(4월)</th>
+                <th class="px-2.5 py-2 text-right bg-teal-50/60 whitespace-nowrap">4차(5월)</th>
+                <th class="px-2.5 py-2 text-center bg-teal-50/60 border-r border-slate-300 whitespace-nowrap">상태/잔액</th>
+
+                <th class="px-2.5 py-2 text-right bg-violet-50/60 whitespace-nowrap">1차 수령차이</th>
+                <th class="px-2.5 py-2 text-right bg-violet-50/60 whitespace-nowrap">누적 환급차이</th>
+              </tr>
+            </thead>
+            <tbody id="comparisonTableBody" class="divide-y divide-slate-200 bg-white">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 px-6 text-center text-xs text-slate-400">
+    연말정산 분할 환급 배분 계산기 · 모든 연산은 브라우저 내에서 안전하게 처리되며 외부 서버로 데이터가 전송되지 않습니다.
+  </footer>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. STATE MANAGEMENT & CONFIGURATION
+     * =========================================================================
+     */
+    const ROUND_LABELS = [
+      { round: 1, label: '1차 (2월)', badge: '징수세액(+) 합산', color: 'indigo' },
+      { round: 2, label: '2차 (3월)', badge: '단독 세액', color: 'sky' },
+      { round: 3, label: '3차 (4월)', badge: '단독 세액', color: 'teal' },
+      { round: 4, label: '4차 (5월)', badge: '단독 세액', color: 'emerald' }
+    ];
+
+    let state = {
+      fileName: '기본 샘플 데이터 (15명)',
+      taxView: 'BOTH', // 'BOTH' | 'INC' | 'LOC'
+      workspaceTab: 'MAIN', // 'MAIN' | 'COMPARE'
+      compareTaxType: 'inc', // 'inc' | 'loc'
+      distributionMode: 'SMALLEST_FIRST', // Active mode: 'SMALLEST_FIRST' | 'EQUAL_SPLIT'
+      pendingDistributionMode: 'SMALLEST_FIRST', // Selected radio mode awaiting [재계산 실행]
+      // User-entered round tax pools (환급에 사용할 각 차수별 세액)
+      roundInputs: {
+        1: { inc: 800000, loc: 80000 },
+        2: { inc: 1000000, loc: 100000 },
+        3: { inc: 1200000, loc: 120000 },
+        4: { inc: 1500000, loc: 150000 }
+      },
+      // Employee records parsed from Excel
+      employees: [],
+      // Manual overrides: key = `${empIndex}_${taxType}_${round}` -> number (override amount)
+      manualOverrides: {}
+    };
+
+    /**
+     * =========================================================================
+     * 2. TOAST NOTIFICATION SYSTEM (NO alert() / confirm())
+     * =========================================================================
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      toast.className = `pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium transition-all duration-300 transform translate-y-0 opacity-100 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <span>${message}</span>
+        <button onclick="this.parentElement.remove()" class="text-white/70 hover:text-white ml-2 cursor-pointer">✕</button>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    /**
+     * =========================================================================
+     * 3. FORMATTING & PARSING HELPERS
+     * =========================================================================
+     */
+    function formatNumber(num) {
+      if (num === null || num === undefined || isNaN(num)) return '0';
+      return Math.round(num).toLocaleString('ko-KR');
+    }
+
+    function formatSignedWon(num) {
+      const n = Math.round(num || 0);
+      if (n > 0) return `+${n.toLocaleString('ko-KR')}원`;
+      if (n < 0) return `${n.toLocaleString('ko-KR')}원`;
+      return '0원';
+    }
+
+    function parseNumericValue(val) {
+      if (val === null || val === undefined || val === '') return 0;
+      if (typeof val === 'number') return isNaN(val) ? 0 : Math.round(val);
+      const cleaned = String(val).replace(/[,원\s]/g, '').trim();
+      const parsed = Number(cleaned);
+      return isNaN(parsed) ? 0 : Math.round(parsed);
+    }
+
+    /**
+     * 10원 단위 내림(절사) 유틸리티 (예: 12,345 -> 12,340)
+     */
+    function floorToTen(val) {
+      if (!val || val <= 0) return 0;
+      return Math.floor(val / 10) * 10;
+    }
+
+    function parsePriority(val) {
+      if (val === null || val === undefined) return { hasPriority: false, raw: '', numRank: Infinity };
+      const str = String(val).trim();
+      if (str === '' || str === '-' || str === '없음') {
+        return { hasPriority: false, raw: '', numRank: Infinity };
+      }
+      // Extract numeric rank if available (e.g., "1", "1순위", "2")
+      const numMatch = str.match(/(\d+(\.\d+)?)/);
+      const numRank = numMatch ? parseFloat(numMatch[1]) : 999999;
+      return {
+        hasPriority: true,
+        raw: str,
+        numRank: numRank
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 4. SAMPLE DATA & EXCEL IMPORT / EXPORT (SHEETJS)
+     * =========================================================================
+     */
+    function loadSampleData() {
+      const sampleRows = [
+        { id: 'EMP-1001', inc: -350000, loc: -35000, priority: '' },
+        { id: 'EMP-1002', inc: -1250000, loc: -125000, priority: '1' },
+        { id: 'EMP-1003', inc: 420000, loc: 42000, priority: '' },
+        { id: 'EMP-1004', inc: -180000, loc: -18000, priority: '' },
+        { id: 'EMP-1005', inc: -640000, loc: -64000, priority: '' },
+        { id: 'EMP-1006', inc: 280000, loc: 28000, priority: '' },
+        { id: 'EMP-1007', inc: -920000, loc: -92000, priority: '2' },
+        { id: 'EMP-1008', inc: -120000, loc: -12000, priority: '' },
+        { id: 'EMP-1009', inc: -480000, loc: -48000, priority: '' },
+        { id: 'EMP-1010', inc: 150000, loc: 15000, priority: '' },
+        { id: 'EMP-1011', inc: -850000, loc: -85000, priority: '' },
+        { id: 'EMP-1012', inc: -240000, loc: -24000, priority: '' },
+        { id: 'EMP-1013', inc: 350000, loc: 35000, priority: '' },
+        { id: 'EMP-1014', inc: -530000, loc: -53000, priority: '' },
+        { id: 'EMP-1015', inc: -760000, loc: -76000, priority: '' }
+      ];
+
+      state.fileName = '기본 샘플 데이터 (15명)';
+      state.manualOverrides = {};
+      state.employees = sampleRows.map((r, idx) => {
+        const p = parsePriority(r.priority);
+        return {
+          idx,
+          id: r.id,
+          rawInc: r.inc,
+          rawLoc: r.loc,
+          priorityRaw: p.raw,
+          hasPriority: p.hasPriority,
+          priorityRank: p.numRank,
+          // Calculated fields populated by runAllocationEngine()
+          incAlloc: { 1: 0, 2: 0, 3: 0, 4: 0 },
+          locAlloc: { 1: 0, 2: 0, 3: 0, 4: 0 },
+          incOrderRank: null,
+          locOrderRank: null
+        };
+      });
+
+      recalculateAndRender();
+      showToast('샘플 데이터가 로드되었습니다.', 'info');
+    }
+
+    function downloadSampleExcel() {
+      const wb = XLSX.utils.book_new();
+      const wsData = [
+        ['지정번호', '개인별 소득세', '개인별 지방세', '일부 환급 우선 순위'],
+        ['EMP-1001', -350000, -35000, ''],
+        ['EMP-1002', -1250000, -125000, 1],
+        ['EMP-1003', 420000, 42000, ''],
+        ['EMP-1004', -180000, -18000, ''],
+        ['EMP-1005', -640000, -64000, ''],
+        ['EMP-1006', 280000, 28000, ''],
+        ['EMP-1007', -920000, -92000, 2],
+        ['EMP-1008', -120000, -12000, ''],
+        ['EMP-1009', -480000, -48000, ''],
+        ['EMP-1010', 150000, 15000, '']
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+      ws['!cols'] = [{ wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 22 }];
+      XLSX.utils.book_append_sheet(wb, ws, '연말정산_환급대상');
+      XLSX.writeFile(wb, '연말정산_환급계산기_샘플양식.xlsx');
+      showToast('샘플 엑셀 양식이 다운로드되었습니다.', 'success');
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+          if (!rows || rows.length === 0) {
+            showToast('엑셀 파일에 데이터가 없습니다.', 'error');
+            return;
+          }
+
+          // Detect header row (check if col B or C is non-numeric text)
+          let startRow = 0;
+          const firstRowB = String(rows[0][1] ?? '').trim();
+          const firstRowC = String(rows[0][2] ?? '').trim();
+          if (
+            firstRowB.includes('소득') ||
+            firstRowC.includes('지방') ||
+            (firstRowB !== '' && isNaN(Number(firstRowB.replace(/[,원\s]/g, ''))))
+          ) {
+            startRow = 1;
+          }
+
+          const parsedEmployees = [];
+          for (let i = startRow; i < rows.length; i++) {
+            const row = rows[i];
+            if (!row || row.length === 0) continue;
+            const idVal = String(row[0] ?? '').trim();
+            const incVal = row[1];
+            const locVal = row[2];
+            const prioVal = row[3];
+
+            // Skip completely empty rows or total rows
+            if (idVal === '' && (incVal === '' || incVal === undefined) && (locVal === '' || locVal === undefined)) {
+              continue;
+            }
+            if (idVal === '합계' || idVal === '총계') continue;
+
+            const p = parsePriority(prioVal);
+            parsedEmployees.push({
+              idx: parsedEmployees.length,
+              id: idVal || `ROW-${i + 1}`,
+              rawInc: parseNumericValue(incVal),
+              rawLoc: parseNumericValue(locVal),
+              priorityRaw: p.raw,
+              hasPriority: p.hasPriority,
+              priorityRank: p.numRank,
+              incAlloc: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              locAlloc: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              incOrderRank: null,
+              locOrderRank: null
+            });
+          }
+
+          if (parsedEmployees.length === 0) {
+            showToast('유효한 데이터 행을 찾지 못했습니다. A~D열 형식을 확인해주세요.', 'error');
+            return;
+          }
+
+          state.fileName = file.name;
+          state.employees = parsedEmployees;
+          state.manualOverrides = {};
+          recalculateAndRender();
+          showToast(`"${file.name}" 파일에서 ${parsedEmployees.length}명의 데이터를 불러왔습니다.`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('엑셀 파일 분석 중 오류가 발생했습니다. 파일 형식을 확인해주세요.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportResultsExcel() {
+      if (state.employees.length === 0) {
+        showToast('내보낼 데이터가 없습니다.', 'warning');
+        return;
+      }
+
+      const summary = computeSummaryMetrics();
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Individual Breakdown
+      const headers = [
+        '지정번호',
+        '환급 우선순위(D열)',
+        '소득세 배분순번',
+        '연말정산 소득세',
+        '소득세 1차(2월) 환급',
+        '소득세 2차(3월) 환급',
+        '소득세 3차(4월) 환급',
+        '소득세 4차(5월) 환급',
+        '소득세 누적환급액',
+        '소득세 미환급잔액',
+        '지방세 배분순번',
+        '연말정산 지방세',
+        '지방세 1차(2월) 환급',
+        '지방세 2차(3월) 환급',
+        '지방세 3차(4월) 환급',
+        '지방세 4차(5월) 환급',
+        '지방세 누적환급액',
+        '지방세 미환급잔액'
+      ];
+
+      const dataRows = state.employees.map(emp => {
+        const incNeed = emp.rawInc < 0 ? Math.abs(emp.rawInc) : 0;
+        const incPaid = emp.incAlloc[1] + emp.incAlloc[2] + emp.incAlloc[3] + emp.incAlloc[4];
+        const incRem = Math.max(0, incNeed - incPaid);
+
+        const locNeed = emp.rawLoc < 0 ? Math.abs(emp.rawLoc) : 0;
+        const locPaid = emp.locAlloc[1] + emp.locAlloc[2] + emp.locAlloc[3] + emp.locAlloc[4];
+        const locRem = Math.max(0, locNeed - locPaid);
+
+        return [
+          emp.id,
+          emp.priorityRaw || '',
+          emp.incOrderRank || '-',
+          emp.rawInc,
+          emp.incAlloc[1],
+          emp.incAlloc[2],
+          emp.incAlloc[3],
+          emp.incAlloc[4],
+          incPaid,
+          incRem,
+          emp.locOrderRank || '-',
+          emp.rawLoc,
+          emp.locAlloc[1],
+          emp.locAlloc[2],
+          emp.locAlloc[3],
+          emp.locAlloc[4],
+          locPaid,
+          locRem
+        ];
+      });
+
+      const ws1 = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+      ws1['!cols'] = Array(headers.length).fill({ wch: 16 });
+      XLSX.utils.book_append_sheet(wb, ws1, '개인별_환급배분결과');
+
+      // Sheet 2: Round Pool Summary
+      const poolHeaders = ['구분', '1차 (2월)', '2차 (3월)', '3차 (4월)', '4차 (5월)', '합계'];
+      const poolRows = [
+        [
+          '소득세 입력세액',
+          state.roundInputs[1].inc,
+          state.roundInputs[2].inc,
+          state.roundInputs[3].inc,
+          state.roundInputs[4].inc,
+          state.roundInputs[1].inc + state.roundInputs[2].inc + state.roundInputs[3].inc + state.roundInputs[4].inc
+        ],
+        [
+          '소득세 연말정산 징수세액(+) 가산',
+          summary.totalIncCollected,
+          0,
+          0,
+          0,
+          summary.totalIncCollected
+        ],
+        [
+          '소득세 총 환급가능 재원',
+          summary.rounds[1].incPool,
+          summary.rounds[2].incPool,
+          summary.rounds[3].incPool,
+          summary.rounds[4].incPool,
+          summary.rounds[1].incPool + summary.rounds[2].incPool + summary.rounds[3].incPool + summary.rounds[4].incPool
+        ],
+        [
+          '소득세 실제 배분 환급합계',
+          summary.rounds[1].incAllocated,
+          summary.rounds[2].incAllocated,
+          summary.rounds[3].incAllocated,
+          summary.rounds[4].incAllocated,
+          summary.totalIncAllocated
+        ],
+        [
+          '소득세 차액(재원 - 배분합계)',
+          summary.rounds[1].incDiff,
+          summary.rounds[2].incDiff,
+          summary.rounds[3].incDiff,
+          summary.rounds[4].incDiff,
+          ''
+        ],
+        [],
+        [
+          '지방세 입력세액',
+          state.roundInputs[1].loc,
+          state.roundInputs[2].loc,
+          state.roundInputs[3].loc,
+          state.roundInputs[4].loc,
+          state.roundInputs[1].loc + state.roundInputs[2].loc + state.roundInputs[3].loc + state.roundInputs[4].loc
+        ],
+        [
+          '지방세 연말정산 징수세액(+) 가산',
+          summary.totalLocCollected,
+          0,
+          0,
+          0,
+          summary.totalLocCollected
+        ],
+        [
+          '지방세 총 환급가능 재원',
+          summary.rounds[1].locPool,
+          summary.rounds[2].locPool,
+          summary.rounds[3].locPool,
+          summary.rounds[4].locPool,
+          summary.rounds[1].locPool + summary.rounds[2].locPool + summary.rounds[3].locPool + summary.rounds[4].locPool
+        ],
+        [
+          '지방세 실제 배분 환급합계',
+          summary.rounds[1].locAllocated,
+          summary.rounds[2].locAllocated,
+          summary.rounds[3].locAllocated,
+          summary.rounds[4].locAllocated,
+          summary.totalLocAllocated
+        ],
+        [
+          '지방세 차액(재원 - 배분합계)',
+          summary.rounds[1].locDiff,
+          summary.rounds[2].locDiff,
+          summary.rounds[3].locDiff,
+          summary.rounds[4].locDiff,
+          ''
+        ]
+      ];
+      const ws2 = XLSX.utils.aoa_to_sheet([poolHeaders, ...poolRows]);
+      ws2['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
+      XLSX.utils.book_append_sheet(wb, ws2, '차수별_세액재원요약');
+
+      XLSX.writeFile(wb, '연말정산_세금환급_배분결과.xlsx');
+      showToast('현재 적용된 환급 배분 결과 엑셀 파일이 저장되었습니다.', 'success');
+    }
+
+    function exportComparisonExcel() {
+      if (state.employees.length === 0) {
+        showToast('비교할 데이터가 없습니다.', 'warning');
+        return;
+      }
+
+      const simSmallest = simulateAllocationForMode('SMALLEST_FIRST', false);
+      const simEqual = simulateAllocationForMode('EQUAL_SPLIT', false);
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Summary Comparison
+      const summaryHeaders = [
+        '세목',
+        '배분 방식',
+        '1차(2월) 배분액',
+        '1차 완납인원',
+        '2차(3월) 배분액',
+        '2차 누적완납인원',
+        '3차(4월) 배분액',
+        '3차 누적완납인원',
+        '4차(5월) 배분액',
+        '4차 최종완납인원',
+        '총 누적환급액',
+        '최종 미환급잔액'
+      ];
+
+      const buildSummaryRow = (taxLabel, modeLabel, stats) => [
+        taxLabel,
+        modeLabel,
+        stats.roundAllocated[1],
+        `${stats.cumFullPaidCount[1]}명`,
+        stats.roundAllocated[2],
+        `${stats.cumFullPaidCount[2]}명`,
+        stats.roundAllocated[3],
+        `${stats.cumFullPaidCount[3]}명`,
+        stats.roundAllocated[4],
+        `${stats.cumFullPaidCount[4]}명 / ${stats.eligibleCount}명`,
+        stats.totalAllocated,
+        stats.totalRemaining
+      ];
+
+      const summaryRows = [
+        buildSummaryRow('소득세', '옵션 A. 소액 환급자 우선', simSmallest.stats.inc),
+        buildSummaryRow('소득세', '옵션 B. 균등 배분(한도캡)', simEqual.stats.inc),
+        [],
+        buildSummaryRow('지방세', '옵션 A. 소액 환급자 우선', simSmallest.stats.loc),
+        buildSummaryRow('지방세', '옵션 B. 균등 배분(한도캡)', simEqual.stats.loc)
+      ];
+      const wsSummary = XLSX.utils.aoa_to_sheet([summaryHeaders, ...summaryRows]);
+      wsSummary['!cols'] = Array(summaryHeaders.length).fill({ wch: 18 });
+      XLSX.utils.book_append_sheet(wb, wsSummary, '방식비교_요약');
+
+      // Sheet 2 & 3: Detailed Breakdown for each strategy
+      const buildDetailSheet = (simResult) => {
+        const headers = [
+          '지정번호',
+          '우선순위(D열)',
+          '연말정산 소득세',
+          '소득세 1차(2월)',
+          '소득세 2차(3월)',
+          '소득세 3차(4월)',
+          '소득세 4차(5월)',
+          '소득세 누적환급',
+          '소득세 미환급잔액',
+          '소득세 완납차수',
+          '연말정산 지방세',
+          '지방세 1차(2월)',
+          '지방세 2차(3월)',
+          '지방세 3차(4월)',
+          '지방세 4차(5월)',
+          '지방세 누적환급',
+          '지방세 미환급잔액',
+          '지방세 완납차수'
+        ];
+        const rows = state.employees.map(emp => {
+          const sInc = simResult.allocations.inc.get(emp.idx) || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const sLoc = simResult.allocations.loc.get(emp.idx) || { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+          const incNeed = emp.rawInc < 0 ? Math.abs(emp.rawInc) : 0;
+          const incPaid = sInc[1] + sInc[2] + sInc[3] + sInc[4];
+          const incRem = Math.max(0, incNeed - incPaid);
+          const incFullRound = incNeed === 0 ? '-' : getFullPaidRoundLabel(incNeed, sInc);
+
+          const locNeed = emp.rawLoc < 0 ? Math.abs(emp.rawLoc) : 0;
+          const locPaid = sLoc[1] + sLoc[2] + sLoc[3] + sLoc[4];
+          const locRem = Math.max(0, locNeed - locPaid);
+          const locFullRound = locNeed === 0 ? '-' : getFullPaidRoundLabel(locNeed, sLoc);
+
+          return [
+            emp.id,
+            emp.priorityRaw || '',
+            emp.rawInc,
+            sInc[1],
+            sInc[2],
+            sInc[3],
+            sInc[4],
+            incPaid,
+            incRem,
+            incFullRound,
+            emp.rawLoc,
+            sLoc[1],
+            sLoc[2],
+            sLoc[3],
+            sLoc[4],
+            locPaid,
+            locRem,
+            locFullRound
+          ];
+        });
+        const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        ws['!cols'] = Array(headers.length).fill({ wch: 15 });
+        return ws;
+      };
+
+      XLSX.utils.book_append_sheet(wb, buildDetailSheet(simSmallest), '소액우선_명세');
+      XLSX.utils.book_append_sheet(wb, buildDetailSheet(simEqual), '균등배분_명세');
+
+      XLSX.writeFile(wb, '연말정산_소액우선_vs_균등배분_비교결과.xlsx');
+      showToast('소액 우선 vs 균등 배분 통합 비교 엑셀 파일이 저장되었습니다.', 'success');
+    }
+
+    /**
+     * =========================================================================
+     * 5. CORE ALLOCATION & SIMULATION ENGINE
+     * =========================================================================
+     */
+    function getFullPaidRoundLabel(totalNeed, allocObj) {
+      if (totalNeed <= 0) return '-';
+      let cum = 0;
+      for (let r = 1; r <= 4; r++) {
+        cum += allocObj[r] || 0;
+        if (cum >= totalNeed) return `${r}차 완납`;
+      }
+      return cum > 0 ? '일부환급' : '미환급';
+    }
+
+    /**
+     * Pure simulation helper that computes allocations & stats for a given mode
+     * without mutating state.employees (used both by main engine and side-by-side comparison).
+     */
+    function simulateAllocationForMode(mode, applyManualOverrides = true) {
+      const totalIncCollected = state.employees.reduce((acc, emp) => acc + (emp.rawInc > 0 ? emp.rawInc : 0), 0);
+      const totalLocCollected = state.employees.reduce((acc, emp) => acc + (emp.rawLoc > 0 ? emp.rawLoc : 0), 0);
+
+      const incSim = simulateSingleTaxType('inc', totalIncCollected, mode, applyManualOverrides);
+      const locSim = simulateSingleTaxType('loc', totalLocCollected, mode, applyManualOverrides);
+
+      return {
+        allocations: {
+          inc: incSim.allocMap,
+          loc: locSim.allocMap
+        },
+        ranks: {
+          inc: incSim.rankMap,
+          loc: locSim.rankMap
+        },
+        stats: {
+          inc: incSim.stats,
+          loc: locSim.stats
+        }
+      };
+    }
+
+    function simulateSingleTaxType(taxType, round1CollectedAddition, mode, applyManualOverrides) {
+      const rawKey = taxType === 'inc' ? 'rawInc' : 'rawLoc';
+      const allocMap = new Map();
+      const rankMap = new Map();
+
+      state.employees.forEach(emp => {
+        allocMap.set(emp.idx, { 1: 0, 2: 0, 3: 0, 4: 0 });
+        rankMap.set(emp.idx, null);
+      });
+
+      const eligible = state.employees
+        .filter(emp => emp[rawKey] < 0)
+        .sort((a, b) => {
+          if (a.hasPriority !== b.hasPriority) {
+            return a.hasPriority ? -1 : 1;
+          }
+          if (a.hasPriority && b.hasPriority) {
+            if (a.priorityRank !== b.priorityRank) {
+              return a.priorityRank - b.priorityRank;
+            }
+          }
+          const refundA = Math.abs(a[rawKey]);
+          const refundB = Math.abs(b[rawKey]);
+          if (refundA !== refundB) {
+            return refundA - refundB;
+          }
+          return a.idx - b.idx;
+        });
+
+      eligible.forEach((emp, i) => {
+        rankMap.set(emp.idx, i + 1);
+      });
+
+      const remainingNeed = new Map();
+      eligible.forEach(emp => {
+        remainingNeed.set(emp.idx, Math.abs(emp[rawKey]));
+      });
+
+      const roundPools = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      const roundAllocated = { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+      for (let round = 1; round <= 4; round++) {
+        const baseInput = Math.max(0, state.roundInputs[round][taxType] || 0);
+        const totalRoundPool = round === 1 ? baseInput + round1CollectedAddition : baseInput;
+        roundPools[round] = totalRoundPool;
+
+        let manualSumInRound = 0;
+        const overriddenEmpIndices = new Set();
+
+        if (applyManualOverrides) {
+          eligible.forEach(emp => {
+            const overrideKey = `${emp.idx}_${taxType}_${round}`;
+            if (Object.prototype.hasOwnProperty.call(state.manualOverrides, overrideKey)) {
+              overriddenEmpIndices.add(emp.idx);
+              const rem = remainingNeed.get(emp.idx);
+              // 수동 입력값도 10원 단위로 절사하고, 최대 지급 가능 10원 단위 한도 내로 제한
+              let manualVal = floorToTen(Math.round(state.manualOverrides[overrideKey]));
+              const maxTenCap = floorToTen(rem);
+              if (manualVal > maxTenCap) {
+                manualVal = maxTenCap;
+              }
+              state.manualOverrides[overrideKey] = manualVal;
+              allocMap.get(emp.idx)[round] = manualVal;
+              remainingNeed.set(emp.idx, rem - manualVal);
+              manualSumInRound += manualVal;
+            }
+          });
+        }
+
+        // 10원 단위까지만 환급 배분 가능하므로 가용 자동 배분 재원도 10원 단위로 절사
+        let availableForAuto = floorToTen(Math.max(0, totalRoundPool - manualSumInRound));
+
+        const priorityGroup = eligible.filter(emp => !overriddenEmpIndices.has(emp.idx) && emp.hasPriority);
+        const generalGroup = eligible.filter(emp => !overriddenEmpIndices.has(emp.idx) && !emp.hasPriority);
+
+        // Step B: 1순위 - D열 우선순위 지정자 선배분 (오름차순, 10원 단위)
+        priorityGroup.forEach(emp => {
+          const rem = remainingNeed.get(emp.idx);
+          const payableTen = floorToTen(rem);
+          if (payableTen <= 0 || availableForAuto < 10) {
+            allocMap.get(emp.idx)[round] = 0;
+            return;
+          }
+          const give = Math.min(payableTen, availableForAuto);
+          allocMap.get(emp.idx)[round] = give;
+          remainingNeed.set(emp.idx, rem - give);
+          availableForAuto -= give;
+        });
+
+        // Step C: 2순위 - 일반 대상자 배분 (소액 우선 vs 균등 배분, 모두 10원 단위)
+        if (mode === 'SMALLEST_FIRST') {
+          const sortedGeneral = [...generalGroup].sort((a, b) => {
+            const remA = remainingNeed.get(a.idx);
+            const remB = remainingNeed.get(b.idx);
+            if (remA !== remB) return remA - remB;
+            return a.idx - b.idx;
+          });
+
+          sortedGeneral.forEach(emp => {
+            const rem = remainingNeed.get(emp.idx);
+            const payableTen = floorToTen(rem);
+            if (payableTen <= 0 || availableForAuto < 10) {
+              allocMap.get(emp.idx)[round] = 0;
+              return;
+            }
+            const give = Math.min(payableTen, availableForAuto);
+            allocMap.get(emp.idx)[round] = give;
+            remainingNeed.set(emp.idx, rem - give);
+            availableForAuto -= give;
+          });
+        } else {
+          generalGroup.forEach(emp => {
+            allocMap.get(emp.idx)[round] = 0;
+          });
+
+          // 10원 이상 받을 잔여 환급액이 남아있는 인원만 대상
+          let activeRecipients = generalGroup.filter(emp => floorToTen(remainingNeed.get(emp.idx)) >= 10);
+
+          while (availableForAuto >= 10 && activeRecipients.length > 0) {
+            const count = activeRecipients.length;
+            // 10원 단위 균등 배분액 산출 (예: 100,000 / 3 = 33,330원)
+            const equalShare = Math.floor(availableForAuto / (count * 10)) * 10;
+
+            if (equalShare === 0) {
+              // 1인당 10원씩 돌아가지 않는 잔여 10원 단위 자투리를 잔액 적은 순으로 10원씩 분배
+              const sortedForRemainder = [...activeRecipients].sort((a, b) => {
+                const remA = remainingNeed.get(a.idx);
+                const remB = remainingNeed.get(b.idx);
+                if (remA !== remB) return remA - remB;
+                return a.idx - b.idx;
+              });
+              for (let i = 0; i < sortedForRemainder.length && availableForAuto >= 10; i++) {
+                const emp = sortedForRemainder[i];
+                const rem = remainingNeed.get(emp.idx);
+                if (floorToTen(rem) >= 10) {
+                  allocMap.get(emp.idx)[round] += 10;
+                  remainingNeed.set(emp.idx, rem - 10);
+                  availableForAuto -= 10;
+                }
+              }
+              break;
+            }
+
+            let anyCapped = false;
+            for (const emp of activeRecipients) {
+              const rem = remainingNeed.get(emp.idx);
+              const payableTen = floorToTen(rem);
+              if (payableTen <= equalShare) {
+                allocMap.get(emp.idx)[round] += payableTen;
+                remainingNeed.set(emp.idx, rem - payableTen);
+                availableForAuto -= payableTen;
+                anyCapped = true;
+              }
+            }
+
+            if (anyCapped) {
+              activeRecipients = activeRecipients.filter(emp => floorToTen(remainingNeed.get(emp.idx)) >= 10);
+            } else {
+              for (const emp of activeRecipients) {
+                allocMap.get(emp.idx)[round] += equalShare;
+                remainingNeed.set(emp.idx, remainingNeed.get(emp.idx) - equalShare);
+                availableForAuto -= equalShare;
+              }
+
+              // 균등 배분 후 남은 10원 단위 잔여 재원을 잔액 적은 순으로 10원씩 보정 지급
+              const sortedForRemainder = [...activeRecipients].sort((a, b) => {
+                const remA = remainingNeed.get(a.idx);
+                const remB = remainingNeed.get(b.idx);
+                if (remA !== remB) return remA - remB;
+                return a.idx - b.idx;
+              });
+              for (let i = 0; i < sortedForRemainder.length && availableForAuto >= 10; i++) {
+                const emp = sortedForRemainder[i];
+                const rem = remainingNeed.get(emp.idx);
+                if (floorToTen(rem) >= 10) {
+                  allocMap.get(emp.idx)[round] += 10;
+                  remainingNeed.set(emp.idx, rem - 10);
+                  availableForAuto -= 10;
+                }
+              }
+              break;
+            }
+          }
+        }
+
+        // Sum round allocated
+        let rSum = 0;
+        eligible.forEach(emp => {
+          rSum += allocMap.get(emp.idx)[round];
+        });
+        roundAllocated[round] = rSum;
+      }
+
+      // Compute cumulative full-paid employee counts per round
+      const cumFullPaidCount = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      let totalNeeded = 0;
+      let totalAllocated = 0;
+
+      eligible.forEach(emp => {
+        const need = Math.abs(emp[rawKey]);
+        totalNeeded += need;
+        const a = allocMap.get(emp.idx);
+        let cum = 0;
+        for (let r = 1; r <= 4; r++) {
+          cum += a[r];
+          if (cum >= need) {
+            cumFullPaidCount[r]++;
+          }
+        }
+        totalAllocated += cum;
+      });
+
+      return {
+        allocMap,
+        rankMap,
+        stats: {
+          eligibleCount: eligible.length,
+          totalNeeded,
+          totalAllocated,
+          totalRemaining: Math.max(0, totalNeeded - totalAllocated),
+          roundPools,
+          roundAllocated,
+          cumFullPaidCount
+        }
+      };
+    }
+
+    function runAllocationEngine() {
+      const sim = simulateAllocationForMode(state.distributionMode, true);
+      state.employees.forEach(emp => {
+        emp.incAlloc = { ...sim.allocations.inc.get(emp.idx) };
+        emp.locAlloc = { ...sim.allocations.loc.get(emp.idx) };
+        emp.incOrderRank = sim.ranks.inc.get(emp.idx);
+        emp.locOrderRank = sim.ranks.loc.get(emp.idx);
+      });
+    }
+
+    function selectPendingDistributionMode(mode) {
+      state.pendingDistributionMode = mode;
+      syncStrategySelectorUI();
+
+      const notice = document.getElementById('pendingStrategyNotice');
+      if (state.pendingDistributionMode !== state.distributionMode) {
+        notice.classList.remove('hidden');
+      } else {
+        notice.classList.add('hidden');
+      }
+    }
+
+    function syncStrategySelectorUI() {
+      const mode = state.pendingDistributionMode;
+      const labelSmallest = document.getElementById('labelModeSmallest');
+      const labelEqual = document.getElementById('labelModeEqual');
+      const descText = document.getElementById('strategyDescriptionText');
+      const badge = document.getElementById('activeStrategyBadge');
+
+      const radioInput = document.querySelector(`input[name="distMode"][value="${mode}"]`);
+      if (radioInput) radioInput.checked = true;
+
+      if (mode === 'SMALLEST_FIRST') {
+        labelSmallest.className = 'flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 cursor-pointer transition select-none';
+        labelSmallest.querySelector('div > div:first-child').className = 'text-xs font-bold text-indigo-950';
+        labelSmallest.querySelector('div > div:last-child').className = 'text-[11px] text-indigo-700';
+
+        labelEqual.className = 'flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition select-none';
+        labelEqual.querySelector('div > div:first-child').className = 'text-xs font-bold text-slate-800';
+        labelEqual.querySelector('div > div:last-child').className = 'text-[11px] text-slate-500';
+
+        descText.innerHTML = '1순위(D열 우선순위) 배분 후 남은 재원을 <strong class="text-indigo-700">미환급액이 작은 사람부터 순서대로</strong> 전액 환급합니다.';
+      } else {
+        labelEqual.className = 'flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 cursor-pointer transition select-none';
+        labelEqual.querySelector('div > div:first-child').className = 'text-xs font-bold text-indigo-950';
+        labelEqual.querySelector('div > div:last-child').className = 'text-[11px] text-indigo-700';
+
+        labelSmallest.className = 'flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition select-none';
+        labelSmallest.querySelector('div > div:first-child').className = 'text-xs font-bold text-slate-800';
+        labelSmallest.querySelector('div > div:last-child').className = 'text-[11px] text-slate-500';
+
+        descText.innerHTML = '1순위(D열 우선순위) 배분 후 남은 재원을 <strong class="text-indigo-700">나머지 미환급 대상자에게 균등(1/N) 배분</strong>하며, 개인 한도 초과분은 재분배하고 1원 단위 잔액을 보정합니다.';
+      }
+
+      if (badge) {
+        badge.textContent = state.distributionMode === 'SMALLEST_FIRST'
+          ? '적용중: 우선순위 → 소액순'
+          : '적용중: 우선순위 → 균등배분';
+      }
+    }
+
+    function executeRecalculation() {
+      const hadManual = Object.keys(state.manualOverrides).length > 0;
+      state.distributionMode = state.pendingDistributionMode;
+      state.manualOverrides = {};
+      document.getElementById('pendingStrategyNotice').classList.add('hidden');
+      syncStrategySelectorUI();
+      recalculateAndRender();
+
+      const modeName = state.distributionMode === 'SMALLEST_FIRST'
+        ? '소액 환급자 우선 배분'
+        : '균등 배분 (한도 캡·잔액보정)';
+      showToast(
+        hadManual
+          ? `[${modeName}] 방식으로 기존 수동 조정을 초기화하고 전체 재계산을 완료했습니다.`
+          : `[${modeName}] 방식으로 전체 환급 배분 재계산이 완료되었습니다.`,
+        'success'
+      );
+    }
+
+    function applyStrategyFromComparison(mode) {
+      state.pendingDistributionMode = mode;
+      state.distributionMode = mode;
+      state.manualOverrides = {};
+      document.getElementById('pendingStrategyNotice').classList.add('hidden');
+      syncStrategySelectorUI();
+      recalculateAndRender();
+      switchWorkspaceTab('MAIN');
+
+      const modeName = mode === 'SMALLEST_FIRST' ? '소액 환급자 우선' : '균등 배분';
+      showToast(`[${modeName}] 결과가 메인 환급 명세서에 적용되었습니다. 필요시 셀을 클릭해 수동 조절할 수 있습니다.`, 'success');
+    }
+
+    function switchWorkspaceTab(tab) {
+      state.workspaceTab = tab;
+      const mainView = document.getElementById('mainAllocationView');
+      const compareView = document.getElementById('comparisonWorkspaceView');
+      const btnMain = document.getElementById('tabBtnMain');
+      const btnCompare = document.getElementById('tabBtnCompare');
+
+      if (tab === 'MAIN') {
+        mainView.classList.remove('hidden');
+        compareView.classList.add('hidden');
+        btnMain.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition cursor-pointer';
+        btnCompare.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      } else {
+        mainView.classList.add('hidden');
+        compareView.classList.remove('hidden');
+        btnCompare.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-white text-violet-700 shadow-sm transition cursor-pointer';
+        btnMain.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        renderComparisonView();
+      }
+    }
+
+    function setCompareTaxType(taxType) {
+      state.compareTaxType = taxType;
+      const btnInc = document.getElementById('btnCompareInc');
+      const btnLoc = document.getElementById('btnCompareLoc');
+      const headerLabel = document.getElementById('compareHeaderTaxLabel');
+
+      if (taxType === 'inc') {
+        btnInc.className = 'px-3 py-1 rounded-md font-bold bg-white text-indigo-700 shadow-sm transition cursor-pointer';
+        btnLoc.className = 'px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        headerLabel.textContent = '(소득세)';
+      } else {
+        btnLoc.className = 'px-3 py-1 rounded-md font-bold bg-white text-teal-700 shadow-sm transition cursor-pointer';
+        btnInc.className = 'px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        headerLabel.textContent = '(지방세)';
+      }
+      renderComparisonView();
+    }
+
+    /**
+     * =========================================================================
+     * 8. UI RENDERING (CARDS, VALIDATION BADGES, MAIN TABLE & COMPARISON VIEW)
+     * =========================================================================
+     */
+    function recalculateAndRender() {
+      runAllocationEngine();
+      const summary = computeSummaryMetrics();
+      renderSummaryKPIs(summary);
+      renderRoundCards(summary);
+      renderTable();
+      if (state.workspaceTab === 'COMPARE') {
+        renderComparisonView();
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. METRICS & VALIDATION CALCULATIONS
+     * =========================================================================
+     */
+    function computeSummaryMetrics() {
+      let totalIncRefundNeeded = 0;
+      let totalIncCollected = 0;
+      let incRefundCount = 0;
+      let collectCount = 0;
+
+      let totalLocRefundNeeded = 0;
+      let totalLocCollected = 0;
+      let locRefundCount = 0;
+
+      state.employees.forEach(emp => {
+        if (emp.rawInc < 0) {
+          totalIncRefundNeeded += Math.abs(emp.rawInc);
+          incRefundCount++;
+        } else if (emp.rawInc > 0) {
+          totalIncCollected += emp.rawInc;
+        }
+
+        if (emp.rawLoc < 0) {
+          totalLocRefundNeeded += Math.abs(emp.rawLoc);
+          locRefundCount++;
+        } else if (emp.rawLoc > 0) {
+          totalLocCollected += emp.rawLoc;
+        }
+
+        if (emp.rawInc > 0 || emp.rawLoc > 0) collectCount++;
+      });
+
+      const rounds = {};
+      let totalIncAllocated = 0;
+      let totalLocAllocated = 0;
+
+      for (let r = 1; r <= 4; r++) {
+        const incInput = Math.max(0, state.roundInputs[r].inc || 0);
+        const locInput = Math.max(0, state.roundInputs[r].loc || 0);
+
+        const incPool = r === 1 ? incInput + totalIncCollected : incInput;
+        const locPool = r === 1 ? locInput + totalLocCollected : locInput;
+
+        let incAllocated = 0;
+        let locAllocated = 0;
+        let incHasManual = false;
+        let locHasManual = false;
+
+        state.employees.forEach(emp => {
+          incAllocated += emp.incAlloc[r];
+          locAllocated += emp.locAlloc[r];
+          if (Object.prototype.hasOwnProperty.call(state.manualOverrides, `${emp.idx}_inc_${r}`)) incHasManual = true;
+          if (Object.prototype.hasOwnProperty.call(state.manualOverrides, `${emp.idx}_loc_${r}`)) locHasManual = true;
+        });
+
+        totalIncAllocated += incAllocated;
+        totalLocAllocated += locAllocated;
+
+        rounds[r] = {
+          incInput,
+          locInput,
+          incPool,
+          locPool,
+          incAllocated,
+          locAllocated,
+          incDiff: incPool - incAllocated,
+          locDiff: locPool - locAllocated,
+          incHasManual,
+          locHasManual
+        };
+      }
+
+      return {
+        totalIncRefundNeeded,
+        totalIncCollected,
+        incRefundCount,
+        totalIncAllocated,
+        totalIncRemaining: Math.max(0, totalIncRefundNeeded - totalIncAllocated),
+        totalLocRefundNeeded,
+        totalLocCollected,
+        locRefundCount,
+        totalLocAllocated,
+        totalLocRemaining: Math.max(0, totalLocRefundNeeded - totalLocAllocated),
+        collectCount,
+        rounds
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 7. USER INTERACTION HANDLERS (POOL INPUTS, MANUAL CELL EDITS, AUTO-FIX)
+     * =========================================================================
+     */
+    function handleRoundPoolChange(round, taxType, rawValue) {
+      const val = parseNumericValue(rawValue);
+      state.roundInputs[round][taxType] = Math.max(0, val);
+      recalculateAndRender();
+    }
+
+    function handleManualCellChange(empIdx, taxType, round, rawValue) {
+      const emp = state.employees.find(e => e.idx === empIdx);
+      if (!emp) return;
+
+      const trimmed = String(rawValue).trim();
+      const key = `${empIdx}_${taxType}_${round}`;
+
+      // If user clears the input completely, remove manual override and revert to auto
+      if (trimmed === '') {
+        delete state.manualOverrides[key];
+        recalculateAndRender();
+        return;
+      }
+
+      const parsed = Math.max(0, parseNumericValue(trimmed));
+      const flooredTen = floorToTen(parsed);
+      if (parsed !== flooredTen) {
+        showToast(
+          `10원 단위까지만 환급이 가능하여 입력 금액(${formatNumber(parsed)}원)이 ${formatNumber(flooredTen)}원으로 자동 절사되었습니다.`,
+          'info'
+        );
+      }
+
+      const totalRefundEligible = taxType === 'inc'
+        ? (emp.rawInc < 0 ? Math.abs(emp.rawInc) : 0)
+        : (emp.rawLoc < 0 ? Math.abs(emp.rawLoc) : 0);
+
+      // Calculate how much was already paid in earlier rounds (1 .. round-1)
+      let paidBefore = 0;
+      const allocKey = taxType === 'inc' ? 'incAlloc' : 'locAlloc';
+      for (let prev = 1; prev < round; prev++) {
+        paidBefore += emp[allocKey][prev];
+      }
+
+      const maxAllowedInThisRound = floorToTen(Math.max(0, totalRefundEligible - paidBefore));
+      if (flooredTen > maxAllowedInThisRound) {
+        showToast(
+          `[${emp.id}] 잔여 환급 가능액(${formatNumber(maxAllowedInThisRound)}원, 10원 단위)을 초과할 수 없어 최대 가능 금액으로 조정됩니다.`,
+          'warning'
+        );
+      }
+
+      state.manualOverrides[key] = Math.min(flooredTen, maxAllowedInThisRound);
+      recalculateAndRender();
+    }
+
+    function clearSingleManualOverride(empIdx, taxType, round) {
+      const key = `${empIdx}_${taxType}_${round}`;
+      if (Object.prototype.hasOwnProperty.call(state.manualOverrides, key)) {
+        delete state.manualOverrides[key];
+        recalculateAndRender();
+        showToast('해당 셀의 수동 조정이 해제되어 자동 배분으로 복구되었습니다.', 'info');
+      }
+    }
+
+    function resetRoundManualOverrides(round, taxType) {
+      let removed = 0;
+      Object.keys(state.manualOverrides).forEach(key => {
+        if (key.endsWith(`_${taxType}_${round}`)) {
+          delete state.manualOverrides[key];
+          removed++;
+        }
+      });
+      recalculateAndRender();
+      if (removed > 0) {
+        showToast(`${round}차 ${taxType === 'inc' ? '소득세' : '지방세'} 수동 조정(${removed}건)이 초기화되었습니다.`, 'success');
+      }
+    }
+
+    function resetAllManualEdits() {
+      state.manualOverrides = {};
+      recalculateAndRender();
+      showToast('모든 수동 수정 내역이 초기화되고 전체 차수가 자동 재계산되었습니다.', 'success');
+    }
+
+    function setTaxView(view) {
+      state.taxView = view;
+      const buttons = {
+        BOTH: document.getElementById('btnViewBoth'),
+        INC: document.getElementById('btnViewInc'),
+        LOC: document.getElementById('btnViewLoc')
+      };
+      Object.entries(buttons).forEach(([k, btn]) => {
+        if (k === view) {
+          btn.className = 'px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm transition cursor-pointer';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        }
+      });
+      renderTable();
+    }
+
+    function setDistributionMode(mode) {
+      if (state.distributionMode === mode) return;
+      state.distributionMode = mode;
+
+      const labelSmallest = document.getElementById('labelModeSmallest');
+      const labelEqual = document.getElementById('labelModeEqual');
+      const descText = document.getElementById('strategyDescriptionText');
+      const badge = document.getElementById('activeStrategyBadge');
+
+      const radioInput = document.querySelector(`input[name="distMode"][value="${mode}"]`);
+      if (radioInput) radioInput.checked = true;
+
+      if (mode === 'SMALLEST_FIRST') {
+        labelSmallest.className = 'flex items-center gap-3 px-4 py-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 cursor-pointer transition select-none';
+        labelSmallest.querySelector('div > div:first-child').className = 'text-xs font-bold text-indigo-950 flex items-center gap-1.5';
+        labelSmallest.querySelector('div > div:last-child').className = 'text-[11px] text-indigo-700 mt-0.5';
+
+        labelEqual.className = 'flex items-center gap-3 px-4 py-2.5 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition select-none';
+        labelEqual.querySelector('div > div:first-child').className = 'text-xs font-bold text-slate-800 flex items-center gap-1.5';
+        labelEqual.querySelector('div > div:last-child').className = 'text-[11px] text-slate-500 mt-0.5';
+
+        descText.innerHTML = '1순위(D열 우선순위) 배분 후 남은 재원을 <strong class="text-indigo-700">미환급액이 작은 사람부터 순서대로</strong> 전액 환급합니다.';
+        badge.textContent = '현재: 우선순위 → 소액순';
+        showToast('2순위 배분 방식이 [소액 환급자 우선 배분]으로 변경되었습니다.', 'info');
+      } else {
+        labelEqual.className = 'flex items-center gap-3 px-4 py-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/70 cursor-pointer transition select-none';
+        labelEqual.querySelector('div > div:first-child').className = 'text-xs font-bold text-indigo-950 flex items-center gap-1.5';
+        labelEqual.querySelector('div > div:last-child').className = 'text-[11px] text-indigo-700 mt-0.5';
+
+        labelSmallest.className = 'flex items-center gap-3 px-4 py-2.5 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition select-none';
+        labelSmallest.querySelector('div > div:first-child').className = 'text-xs font-bold text-slate-800 flex items-center gap-1.5';
+        labelSmallest.querySelector('div > div:last-child').className = 'text-[11px] text-slate-500 mt-0.5';
+
+        descText.innerHTML = '1순위(D열 우선순위) 배분 후 남은 재원을 <strong class="text-indigo-700">나머지 미환급 대상자에게 균등(1/N) 배분</strong>하며, 개인 한도 초과분은 재분배하고 1원 단위 잔액을 보정합니다.';
+        badge.textContent = '현재: 우선순위 → 균등배분';
+        showToast('2순위 배분 방식이 [균등 배분 (한도 캡 적용)]으로 변경되었습니다.', 'info');
+      }
+
+      recalculateAndRender();
+    }
+
+    /**
+     * =========================================================================
+     * 8. UI RENDERING (CARDS, VALIDATION BADGES, TABLE)
+     * =========================================================================
+     */
+    function recalculateAndRender() {
+      runAllocationEngine();
+      const summary = computeSummaryMetrics();
+      renderSummaryKPIs(summary);
+      renderRoundCards(summary);
+      renderTable();
+    }
+
+    function renderSummaryKPIs(summary) {
+      document.getElementById('loadedFileName').textContent = state.fileName;
+      const totalEmp = state.employees.length;
+      const refundAnyCount = state.employees.filter(e => e.rawInc < 0 || e.rawLoc < 0).length;
+      document.getElementById('employeeCountBadge').textContent =
+        `총 ${totalEmp}명 (환급대상 ${refundAnyCount}명 / 징수대상 ${summary.collectCount}명)`;
+
+      // Income Tax KPI
+      document.getElementById('incRefundCountText').textContent = `환급대상 ${summary.incRefundCount}명`;
+      document.getElementById('kpiTotalIncRefundNeeded').textContent = `${formatNumber(summary.totalIncRefundNeeded)}원`;
+      document.getElementById('kpiTotalIncCollected').textContent = `+${formatNumber(summary.totalIncCollected)}원`;
+      document.getElementById('kpiTotalIncAllocated').textContent = `${formatNumber(summary.totalIncAllocated)}원`;
+      document.getElementById('kpiTotalIncRemaining').textContent = `${formatNumber(summary.totalIncRemaining)}원`;
+
+      // Local Tax KPI
+      document.getElementById('locRefundCountText').textContent = `환급대상 ${summary.locRefundCount}명`;
+      document.getElementById('kpiTotalLocRefundNeeded').textContent = `${formatNumber(summary.totalLocRefundNeeded)}원`;
+      document.getElementById('kpiTotalLocCollected').textContent = `+${formatNumber(summary.totalLocCollected)}원`;
+      document.getElementById('kpiTotalLocAllocated').textContent = `${formatNumber(summary.totalLocAllocated)}원`;
+      document.getElementById('kpiTotalLocRemaining').textContent = `${formatNumber(summary.totalLocRemaining)}원`;
+    }
+
+    function renderValidationStatus(diff, pool, allocated, hasManual, round, taxType) {
+      // Exact match
+      if (diff === 0) {
+        return `
+          <div class="flex items-center justify-between text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-1 mt-1.5">
+            <span class="font-semibold flex items-center gap-1">
+              <span>✓</span> 배분 합계 일치
+            </span>
+            <span class="tabular-nums font-bold">${formatNumber(allocated)}원</span>
+          </div>
+        `;
+      }
+
+      // Pool > Allocated (under-allocated)
+      if (diff > 0) {
+        const note = hasManual
+          ? `미배분 잔여 ${formatNumber(diff)}원 (합계 불일치)`
+          : `재원 여유 ${formatNumber(diff)}원 (환급대상 전액 지급완료)`;
+        const badgeStyle = hasManual
+          ? 'bg-rose-50 text-rose-700 border-rose-300'
+          : 'bg-sky-50 text-sky-700 border-sky-200';
+        return `
+          <div class="flex flex-col text-[11px] ${badgeStyle} border rounded-md px-2 py-1 mt-1.5">
+            <div class="flex items-center justify-between font-semibold">
+              <span>${hasManual ? '⚠ 차수 세액 합계 불일치' : 'ℹ 재원 잔여'}</span>
+              <span class="tabular-nums">배분: ${formatNumber(allocated)}원</span>
+            </div>
+            <div class="flex items-center justify-between mt-0.5">
+              <span>${note}</span>
+              ${hasManual ? `<button onclick="resetRoundManualOverrides(${round}, '${taxType}')" class="underline font-bold hover:opacity-80 cursor-pointer">자동맞춤</button>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      // Pool < Allocated (over-allocated by manual edits!)
+      return `
+        <div class="flex flex-col text-[11px] bg-rose-50 text-rose-700 border border-rose-300 rounded-md px-2 py-1 mt-1.5 animate-pulse">
+          <div class="flex items-center justify-between font-bold">
+            <span>🚨 세액 초과 배분!</span>
+            <span class="tabular-nums">초과: +${formatNumber(Math.abs(diff))}원</span>
+          </div>
+          <div class="flex items-center justify-between mt-0.5">
+            <span>재원(${formatNumber(pool)}원) ≠ 배분(${formatNumber(allocated)}원)</span>
+            <button onclick="resetRoundManualOverrides(${round}, '${taxType}')" class="underline font-bold hover:text-rose-900 cursor-pointer">자동맞춤</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRoundCards(summary) {
+      const container = document.getElementById('roundCardsContainer');
+      container.innerHTML = ROUND_LABELS.map(meta => {
+        const r = meta.round;
+        const data = summary.rounds[r];
+        const isRound1 = r === 1;
+
+        return `
+          <div class="bg-white rounded-xl border ${isRound1 ? 'border-indigo-300 ring-1 ring-indigo-100' : 'border-slate-200'} p-4 shadow-sm flex flex-col justify-between">
+            <div>
+              <!-- Card Header -->
+              <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-slate-900">${meta.label}</span>
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${isRound1 ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">
+                    ${meta.badge}
+                  </span>
+                </div>
+                ${(data.incHasManual || data.locHasManual)
+                  ? `<span class="text-[11px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">수동조정됨</span>`
+                  : `<span class="text-[11px] text-slate-400">자동배분</span>`
+                }
+              </div>
+
+              <!-- Income Tax Section -->
+              <div class="mt-3">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-xs font-bold text-indigo-900">소득세 입력액</label>
+                  ${isRound1
+                    ? `<span class="text-[11px] text-indigo-600 font-medium tabular-nums">+ 징수(${formatNumber(summary.totalIncCollected)}) = 총 ${formatNumber(data.incPool)}원</span>`
+                    : `<span class="text-[11px] text-slate-400 tabular-nums">가용재원: ${formatNumber(data.incPool)}원</span>`
+                  }
+                </div>
+                <div class="relative">
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    value="${formatNumber(data.incInput)}"
+                    onchange="handleRoundPoolChange(${r}, 'inc', this.value)"
+                    class="w-full text-right pr-7 pl-3 py-1.5 text-sm font-bold tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition"
+                  />
+                  <span class="absolute right-2.5 top-2 text-xs text-slate-400">원</span>
+                </div>
+                ${renderValidationStatus(data.incDiff, data.incPool, data.incAllocated, data.incHasManual, r, 'inc')}
+              </div>
+
+              <!-- Local Tax Section -->
+              <div class="mt-3.5 pt-3 border-t border-slate-100">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-xs font-bold text-teal-900">지방세 입력액</label>
+                  ${isRound1
+                    ? `<span class="text-[11px] text-teal-600 font-medium tabular-nums">+ 징수(${formatNumber(summary.totalLocCollected)}) = 총 ${formatNumber(data.locPool)}원</span>`
+                    : `<span class="text-[11px] text-slate-400 tabular-nums">가용재원: ${formatNumber(data.locPool)}원</span>`
+                  }
+                </div>
+                <div class="relative">
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    value="${formatNumber(data.locInput)}"
+                    onchange="handleRoundPoolChange(${r}, 'loc', this.value)"
+                    class="w-full text-right pr-7 pl-3 py-1.5 text-sm font-bold tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 focus:bg-white transition"
+                  />
+                  <span class="absolute right-2.5 top-2 text-xs text-slate-400">원</span>
+                </div>
+                ${renderValidationStatus(data.locDiff, data.locPool, data.locAllocated, data.locHasManual, r, 'loc')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTable() {
+      const showInc = state.taxView === 'BOTH' || state.taxView === 'INC';
+      const showLoc = state.taxView === 'BOTH' || state.taxView === 'LOC';
+
+      // 1. Render Table Headers
+      const topHeader = document.getElementById('tableHeaderRowTop');
+      const subHeader = document.getElementById('tableHeaderRowSub');
+
+      let topHtml = `
+        <th rowspan="2" class="px-3 py-2.5 border-r border-slate-300 bg-slate-100 font-bold text-slate-800 whitespace-nowrap sticky left-0 z-30">지정번호 (A)</th>
+        <th rowspan="2" class="px-2.5 py-2.5 border-r border-slate-300 text-center whitespace-nowrap">우선순위<br/><span class="text-[10px] font-normal text-slate-500">(D열)</span></th>
+      `;
+
+      let subHtml = '';
+
+      if (showInc) {
+        topHtml += `
+          <th colspan="8" class="px-3 py-2 text-center font-bold bg-indigo-50 text-indigo-900 border-r border-slate-300">
+            소득세 환급 배분 내역 (단위: 원)
+          </th>
+        `;
+        subHtml += `
+          <th class="px-2.5 py-2 text-center whitespace-nowrap bg-indigo-50/60">배분순번</th>
+          <th class="px-3 py-2 text-right whitespace-nowrap bg-indigo-50/60">연말정산<br/>소득세(B)</th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-indigo-50/60">1차 (2월)<br/><span class="text-[10px] font-normal text-indigo-600">수정가능</span></th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-indigo-50/60">2차 (3월)<br/><span class="text-[10px] font-normal text-indigo-600">수정가능</span></th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-indigo-50/60">3차 (4월)<br/><span class="text-[10px] font-normal text-indigo-600">수정가능</span></th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-indigo-50/60">4차 (5월)<br/><span class="text-[10px] font-normal text-indigo-600">수정가능</span></th>
+          <th class="px-3 py-2 text-right whitespace-nowrap bg-indigo-50/60">누적환급</th>
+          <th class="px-3 py-2 text-right whitespace-nowrap bg-indigo-50/60 border-r border-slate-300">미환급잔액</th>
+        `;
+      }
+
+      if (showLoc) {
+        topHtml += `
+          <th colspan="8" class="px-3 py-2 text-center font-bold bg-teal-50 text-teal-900">
+            지방세 환급 배분 내역 (단위: 원)
+          </th>
+        `;
+        subHtml += `
+          <th class="px-2.5 py-2 text-center whitespace-nowrap bg-teal-50/60">배분순번</th>
+          <th class="px-3 py-2 text-right whitespace-nowrap bg-teal-50/60">연말정산<br/>지방세(C)</th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-teal-50/60">1차 (2월)<br/><span class="text-[10px] font-normal text-teal-600">수정가능</span></th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-teal-50/60">2차 (3월)<br/><span class="text-[10px] font-normal text-teal-600">수정가능</span></th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-teal-50/60">3차 (4월)<br/><span class="text-[10px] font-normal text-teal-600">수정가능</span></th>
+          <th class="px-2.5 py-2 text-right whitespace-nowrap bg-teal-50/60">4차 (5월)<br/><span class="text-[10px] font-normal text-teal-600">수정가능</span></th>
+          <th class="px-3 py-2 text-right whitespace-nowrap bg-teal-50/60">누적환급</th>
+          <th class="px-3 py-2 text-right whitespace-nowrap bg-teal-50/60">미환급잔액</th>
+        `;
+      }
+
+      topHeader.innerHTML = topHtml;
+      subHeader.innerHTML = subHtml;
+
+      // 2. Filter & Sort Rows
+      const searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filterMode = document.getElementById('statusFilter').value;
+      const sortMode = document.getElementById('sortOrderSelect').value;
+
+      let filtered = state.employees.filter(emp => {
+        if (searchQuery) {
+          const matchId = emp.id.toLowerCase().includes(searchQuery);
+          const matchPrio = emp.priorityRaw.toLowerCase().includes(searchQuery);
+          if (!matchId && !matchPrio) return false;
+        }
+
+        const incNeed = emp.rawInc < 0 ? Math.abs(emp.rawInc) : 0;
+        const incPaid = emp.incAlloc[1] + emp.incAlloc[2] + emp.incAlloc[3] + emp.incAlloc[4];
+        const incRem = Math.max(0, incNeed - incPaid);
+
+        const locNeed = emp.rawLoc < 0 ? Math.abs(emp.rawLoc) : 0;
+        const locPaid = emp.locAlloc[1] + emp.locAlloc[2] + emp.locAlloc[3] + emp.locAlloc[4];
+        const locRem = Math.max(0, locNeed - locPaid);
+
+        if (filterMode === 'REFUND_ONLY') return emp.rawInc < 0 || emp.rawLoc < 0;
+        if (filterMode === 'PRIORITY_ONLY') return emp.hasPriority;
+        if (filterMode === 'UNPAID_REMAINING') return incRem > 0 || locRem > 0;
+        if (filterMode === 'COLLECT_ONLY') return emp.rawInc > 0 || emp.rawLoc > 0;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortMode === 'PRIORITY_INC') {
+          const rA = a.incOrderRank ?? 999999;
+          const rB = b.incOrderRank ?? 999999;
+          if (rA !== rB) return rA - rB;
+          return a.idx - b.idx;
+        }
+        if (sortMode === 'PRIORITY_LOC') {
+          const rA = a.locOrderRank ?? 999999;
+          const rB = b.locOrderRank ?? 999999;
+          if (rA !== rB) return rA - rB;
+          return a.idx - b.idx;
+        }
+        if (sortMode === 'ID_ASC') {
+          return a.id.localeCompare(b.id, 'ko', { numeric: true });
+        }
+        return a.idx - b.idx;
+      });
+
+      // 3. Render Body Rows
+      const tbody = document.getElementById('allocationTableBody');
+      if (filtered.length === 0) {
+        const colSpan = 2 + (showInc ? 8 : 0) + (showLoc ? 8 : 0);
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${colSpan}" class="py-12 text-center text-slate-400 text-sm">
+              조건에 해당하는 데이터가 없습니다.
+            </td>
+          </tr>
+        `;
+      } else {
+        tbody.innerHTML = filtered.map(emp => {
+          const incCells = showInc ? renderTaxCellsForEmployee(emp, 'inc') : '';
+          const locCells = showLoc ? renderTaxCellsForEmployee(emp, 'loc') : '';
+
+          return `
+            <tr class="hover:bg-slate-50/90 transition-colors">
+              <td class="px-3 py-2 font-semibold text-slate-900 border-r border-slate-200 whitespace-nowrap bg-white sticky left-0 z-10">
+                ${escapeHtml(emp.id)}
+              </td>
+              <td class="px-2.5 py-2 text-center border-r border-slate-200 whitespace-nowrap">
+                ${emp.hasPriority
+                  ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">${escapeHtml(emp.priorityRaw)}</span>`
+                  : `<span class="text-slate-300">-</span>`
+                }
+              </td>
+              ${incCells}
+              ${locCells}
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // 4. Render Table Footer Totals (across ALL employees in dataset, not just filtered)
+      renderTableFooter(showInc, showLoc);
+    }
+
+    function renderTaxCellsForEmployee(emp, taxType) {
+      const isInc = taxType === 'inc';
+      const rawVal = isInc ? emp.rawInc : emp.rawLoc;
+      const alloc = isInc ? emp.incAlloc : emp.locAlloc;
+      const rank = isInc ? emp.incOrderRank : emp.locOrderRank;
+      const borderRightClass = isInc && state.taxView === 'BOTH' ? 'border-r border-slate-300' : '';
+
+      const isRefund = rawVal < 0;
+      const isCollect = rawVal > 0;
+      const refundNeeded = isRefund ? Math.abs(rawVal) : 0;
+      const totalPaid = alloc[1] + alloc[2] + alloc[3] + alloc[4];
+      const remaining = Math.max(0, refundNeeded - totalPaid);
+
+      // Rank badge
+      const rankBadge = isRefund
+        ? `<span class="inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold ${isInc ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-700'}">${rank}순위</span>`
+        : isCollect
+          ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-500">징수</span>`
+          : `<span class="text-slate-300">-</span>`;
+
+      // Raw tax display
+      let rawDisplay = `<span class="text-slate-400 tabular-nums">0</span>`;
+      if (isRefund) {
+        rawDisplay = `<span class="font-bold text-blue-600 tabular-nums">${formatNumber(rawVal)}</span>`;
+      } else if (isCollect) {
+        rawDisplay = `<span class="font-semibold text-rose-600 tabular-nums">+${formatNumber(rawVal)}</span>`;
+      }
+
+      // Round 1~4 cells
+      let roundCells = '';
+      for (let r = 1; r <= 4; r++) {
+        if (!isRefund) {
+          roundCells += `<td class="px-2 py-1.5 text-right text-slate-300 tabular-nums">-</td>`;
+          continue;
+        }
+
+        const overrideKey = `${emp.idx}_${taxType}_${r}`;
+        const isManual = Object.prototype.hasOwnProperty.call(state.manualOverrides, overrideKey);
+        const val = alloc[r];
+
+        const inputStyle = isManual
+          ? 'bg-amber-50 border-amber-400 text-amber-950 font-bold ring-1 ring-amber-300'
+          : val > 0
+            ? 'bg-white border-slate-200 text-slate-900 font-semibold hover:border-indigo-400'
+            : 'bg-slate-50/70 border-slate-200 text-slate-400 hover:border-slate-300';
+
+        roundCells += `
+          <td class="px-1.5 py-1.5 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-0.5">
+              <input
+                type="text"
+                inputmode="numeric"
+                value="${formatNumber(val)}"
+                title="${isManual ? '수동 조정됨 (클릭하여 수정, 비우면 자동복구)' : '클릭하여 환급액 수동 조절'}"
+                onchange="handleManualCellChange(${emp.idx}, '${taxType}', ${r}, this.value)"
+                class="w-24 text-right px-2 py-1 text-xs tabular-nums border rounded transition focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputStyle}"
+              />
+              ${isManual
+                ? `<button type="button" onclick="clearSingleManualOverride(${emp.idx}, '${taxType}', ${r})" title="수동조정 해제(자동계산 복구)" class="text-[10px] text-amber-700 hover:text-rose-600 px-1 cursor-pointer">↺</button>`
+                : ''
+              }
+            </div>
+          </td>
+        `;
+      }
+
+      // Paid & Remaining cells
+      const paidDisplay = isRefund
+        ? `<span class="font-bold text-emerald-700 tabular-nums">${formatNumber(totalPaid)}</span>`
+        : `<span class="text-slate-300">-</span>`;
+
+      const remDisplay = isRefund
+        ? remaining === 0
+          ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700">완납 (0)</span>`
+          : `<span class="font-bold text-rose-600 tabular-nums">${formatNumber(remaining)}</span>`
+        : `<span class="text-slate-300">-</span>`;
+
+      return `
+        <td class="px-2 py-2 text-center whitespace-nowrap">${rankBadge}</td>
+        <td class="px-3 py-2 text-right whitespace-nowrap">${rawDisplay}</td>
+        ${roundCells}
+        <td class="px-3 py-2 text-right whitespace-nowrap">${paidDisplay}</td>
+        <td class="px-3 py-2 text-right whitespace-nowrap ${borderRightClass}">${remDisplay}</td>
+      `;
+    }
+
+    function renderTableFooter(showInc, showLoc) {
+      const foot = document.getElementById('allocationTableFoot');
+      const summary = computeSummaryMetrics();
+
+      let html = `
+        <tr>
+          <td colspan="2" class="px-3 py-2.5 text-center border-r border-slate-300 bg-slate-100 sticky left-0 z-30">
+            전체 합계 (${state.employees.length}명)
+          </td>
+      `;
+
+      if (showInc) {
+        const borderRightClass = state.taxView === 'BOTH' ? 'border-r border-slate-300' : '';
+        html += `
+          <td class="px-2 py-2.5 text-center text-[11px] text-slate-500">-</td>
+          <td class="px-3 py-2.5 text-right tabular-nums text-blue-700">-${formatNumber(summary.totalIncRefundNeeded)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[1].incDiff !== 0 && summary.rounds[1].incHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[1].incAllocated)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[2].incDiff !== 0 && summary.rounds[2].incHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[2].incAllocated)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[3].incDiff !== 0 && summary.rounds[3].incHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[3].incAllocated)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[4].incDiff !== 0 && summary.rounds[4].incHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[4].incAllocated)}</td>
+          <td class="px-3 py-2.5 text-right tabular-nums text-emerald-700">${formatNumber(summary.totalIncAllocated)}</td>
+          <td class="px-3 py-2.5 text-right tabular-nums text-rose-600 ${borderRightClass}">${formatNumber(summary.totalIncRemaining)}</td>
+        `;
+      }
+
+      if (showLoc) {
+        html += `
+          <td class="px-2 py-2.5 text-center text-[11px] text-slate-500">-</td>
+          <td class="px-3 py-2.5 text-right tabular-nums text-blue-700">-${formatNumber(summary.totalLocRefundNeeded)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[1].locDiff !== 0 && summary.rounds[1].locHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[1].locAllocated)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[2].locDiff !== 0 && summary.rounds[2].locHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[2].locAllocated)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[3].locDiff !== 0 && summary.rounds[3].locHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[3].locAllocated)}</td>
+          <td class="px-2.5 py-2.5 text-right tabular-nums ${summary.rounds[4].locDiff !== 0 && summary.rounds[4].locHasManual ? 'text-rose-600' : 'text-slate-900'}">${formatNumber(summary.rounds[4].locAllocated)}</td>
+          <td class="px-3 py-2.5 text-right tabular-nums text-emerald-700">${formatNumber(summary.totalLocAllocated)}</td>
+          <td class="px-3 py-2.5 text-right tabular-nums text-rose-600">${formatNumber(summary.totalLocRemaining)}</td>
+        `;
+      }
+
+      html += `</tr>`;
+      foot.innerHTML = html;
+    }
+
+    function renderComparisonView() {
+      const simSmallest = simulateAllocationForMode('SMALLEST_FIRST', false);
+      const simEqual = simulateAllocationForMode('EQUAL_SPLIT', false);
+
+      // 1. Render Summary Comparison Cards (Income Tax & Local Tax)
+      const cardsContainer = document.getElementById('comparisonSummaryCards');
+      const taxSections = [
+        { key: 'inc', title: '소득세 배분 방식별 완납 인원 및 재원 소진 비교', accent: 'indigo' },
+        { key: 'loc', title: '지방세 배분 방식별 완납 인원 및 재원 소진 비교', accent: 'teal' }
+      ];
+
+      cardsContainer.innerHTML = taxSections.map(sec => {
+        const sStats = simSmallest.stats[sec.key];
+        const eStats = simEqual.stats[sec.key];
+        const totalElig = sStats.eligibleCount;
+
+        const rowsHtml = [1, 2, 3, 4].map(r => {
+          const pool = sStats.roundPools[r];
+          const sAlloc = sStats.roundAllocated[r];
+          const eAlloc = eStats.roundAllocated[r];
+          const sRate = pool > 0 ? Math.min(100, Math.round((sAlloc / pool) * 100)) : 0;
+          const eRate = pool > 0 ? Math.min(100, Math.round((eAlloc / pool) * 100)) : 0;
+
+          return `
+            <tr class="border-b border-slate-100 last:border-0">
+              <td class="py-2 px-2.5 font-bold text-slate-700">${r}차 (${r + 1}월)</td>
+              <td class="py-2 px-2.5 text-right tabular-nums text-slate-500">${formatNumber(pool)}원</td>
+              <td class="py-2 px-2.5 text-right tabular-nums bg-indigo-50/40">
+                <div class="font-bold text-indigo-800">${sStats.cumFullPaidCount[r]}명 <span class="text-[10px] font-normal text-slate-500">/ ${totalElig}명</span></div>
+                <div class="text-[10px] text-indigo-600">${formatNumber(sAlloc)}원 (${sRate}%)</div>
+              </td>
+              <td class="py-2 px-2.5 text-right tabular-nums bg-teal-50/40">
+                <div class="font-bold text-teal-800">${eStats.cumFullPaidCount[r]}명 <span class="text-[10px] font-normal text-slate-500">/ ${totalElig}명</span></div>
+                <div class="text-[10px] text-teal-600">${formatNumber(eAlloc)}원 (${eRate}%)</div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        return `
+          <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40">
+            <div class="px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">${sec.title}</span>
+              <span class="text-[11px] font-semibold text-slate-500">환급대상 총 ${totalElig}명</span>
+            </div>
+            <table class="w-full text-xs">
+              <thead class="bg-white text-slate-500 border-b border-slate-200 text-[11px]">
+                <tr>
+                  <th class="py-1.5 px-2.5 text-left">차수</th>
+                  <th class="py-1.5 px-2.5 text-right">가용재원</th>
+                  <th class="py-1.5 px-2.5 text-right text-indigo-700 bg-indigo-50/60">소액 우선 (누적완납/배분)</th>
+                  <th class="py-1.5 px-2.5 text-right text-teal-700 bg-teal-50/60">균등 배분 (누적완납/배분)</th>
+                </tr>
+              </thead>
+              <tbody class="bg-white">
+                ${rowsHtml}
+              </tbody>
+              <tfoot class="bg-slate-100/80 border-t border-slate-200 font-bold text-[11px]">
+                <tr>
+                  <td colspan="2" class="py-2 px-2.5 text-slate-700">4차 종료 후 미환급 잔액</td>
+                  <td class="py-2 px-2.5 text-right tabular-nums text-rose-600 bg-indigo-50/40">${formatNumber(sStats.totalRemaining)}원</td>
+                  <td class="py-2 px-2.5 text-right tabular-nums text-rose-600 bg-teal-50/40">${formatNumber(eStats.totalRemaining)}원</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        `;
+      }).join('');
+
+      // 2. Render Individual Side-by-Side Comparison Table
+      const taxType = state.compareTaxType;
+      const rawKey = taxType === 'inc' ? 'rawInc' : 'rawLoc';
+      const searchQ = (document.getElementById('compareSearchInput')?.value || '').trim().toLowerCase();
+
+      const eligibleEmployees = state.employees
+        .filter(emp => emp[rawKey] < 0)
+        .filter(emp => {
+          if (!searchQ) return true;
+          return emp.id.toLowerCase().includes(searchQ) || emp.priorityRaw.toLowerCase().includes(searchQ);
+        })
+        .sort((a, b) => {
+          if (a.hasPriority !== b.hasPriority) return a.hasPriority ? -1 : 1;
+          if (a.hasPriority && b.hasPriority && a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
+          return Math.abs(a[rawKey]) - Math.abs(b[rawKey]);
+        });
+
+      const tbody = document.getElementById('comparisonTableBody');
+      if (eligibleEmployees.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="15" class="py-10 text-center text-slate-400">비교할 환급 대상자가 없습니다.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = eligibleEmployees.map(emp => {
+        const totalNeed = Math.abs(emp[rawKey]);
+        const sAlloc = simSmallest.allocations[taxType].get(emp.idx);
+        const eAlloc = simEqual.allocations[taxType].get(emp.idx);
+
+        const sPaid = sAlloc[1] + sAlloc[2] + sAlloc[3] + sAlloc[4];
+        const ePaid = eAlloc[1] + eAlloc[2] + eAlloc[3] + eAlloc[4];
+        const sRem = Math.max(0, totalNeed - sPaid);
+        const eRem = Math.max(0, totalNeed - ePaid);
+
+        const sStatusLabel = getFullPaidRoundLabel(totalNeed, sAlloc);
+        const eStatusLabel = getFullPaidRoundLabel(totalNeed, eAlloc);
+
+        const diffRound1 = eAlloc[1] - sAlloc[1];
+        const diffTotal = ePaid - sPaid;
+
+        const formatDiff = (val) => {
+          if (val > 0) return `<span class="font-bold text-teal-700">+${formatNumber(val)}</span>`;
+          if (val < 0) return `<span class="font-bold text-rose-600">${formatNumber(val)}</span>`;
+          return `<span class="text-slate-400">0</span>`;
+        };
+
+        const renderStatusBadge = (label, rem) => {
+          if (rem === 0) {
+            return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">${label}</span>`;
+          }
+          return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700" title="미환급 잔액 ${formatNumber(rem)}원">잔액 ${formatNumber(rem)}</span>`;
+        };
+
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="px-3 py-2 font-bold text-slate-900 border-r border-slate-200 bg-white sticky left-0 z-10 whitespace-nowrap">${escapeHtml(emp.id)}</td>
+            <td class="px-2.5 py-2 text-center border-r border-slate-200 whitespace-nowrap">
+              ${emp.hasPriority
+                ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">${escapeHtml(emp.priorityRaw)}</span>`
+                : `<span class="text-slate-300">-</span>`
+              }
+            </td>
+            <td class="px-3 py-2 text-right font-bold text-blue-700 border-r border-slate-300 tabular-nums whitespace-nowrap">${formatNumber(totalNeed)}</td>
+
+            <!-- Smallest-First Columns -->
+            <td class="px-2.5 py-2 text-right tabular-nums bg-indigo-50/20 ${sAlloc[1] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(sAlloc[1])}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-indigo-50/20 ${sAlloc[2] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(sAlloc[2])}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-indigo-50/20 ${sAlloc[3] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(sAlloc[3])}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-indigo-50/20 ${sAlloc[4] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(sAlloc[4])}</td>
+            <td class="px-2.5 py-2 text-center bg-indigo-50/20 border-r border-slate-300 whitespace-nowrap">${renderStatusBadge(sStatusLabel, sRem)}</td>
+
+            <!-- Equal-Split Columns -->
+            <td class="px-2.5 py-2 text-right tabular-nums bg-teal-50/20 ${eAlloc[1] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(eAlloc[1])}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-teal-50/20 ${eAlloc[2] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(eAlloc[2])}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-teal-50/20 ${eAlloc[3] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(eAlloc[3])}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-teal-50/20 ${eAlloc[4] > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}">${formatNumber(eAlloc[4])}</td>
+            <td class="px-2.5 py-2 text-center bg-teal-50/20 border-r border-slate-300 whitespace-nowrap">${renderStatusBadge(eStatusLabel, eRem)}</td>
+
+            <!-- Difference Columns -->
+            <td class="px-2.5 py-2 text-right tabular-nums bg-violet-50/20 whitespace-nowrap">${formatDiff(diffRound1)}</td>
+            <td class="px-2.5 py-2 text-right tabular-nums bg-violet-50/20 whitespace-nowrap">${formatDiff(diffTotal)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Initialize on Window Load
+    window.onload = function () {
+      syncStrategySelectorUI();
+      loadSampleData();
+    };
+  </script>
+</body>
+</html>
